@@ -4,6 +4,8 @@ import com.github.gpor0.jooreo.operations.DataOperation;
 import com.github.gpor0.jooreo.operations.FilterOperation;
 import com.github.gpor0.jooreo.operations.OrderByOperation;
 
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -42,7 +44,7 @@ public class R {
 
     public static DataOperation[] buildOperations(UriInfo uri) {
 
-        String order = uri.getQueryParameters(false).getFirst("order");
+        String order = rawQueryParameters(uri).getFirst("order");
 
         Stream<DataOperation> orderByOpsStream;
         if (order != null && !order.isBlank()) {
@@ -51,7 +53,7 @@ public class R {
             orderByOpsStream = Stream.empty();
         }
 
-        String filter = uri.getQueryParameters(false).getFirst("filter");
+        String filter = rawQueryParameters(uri).getFirst("filter");
 
         Stream<DataOperation> filterOpsStream;
         if (filter != null && !filter.isBlank()) {
@@ -99,4 +101,23 @@ public class R {
         return set1.stream().filter(Predicate.not(set2::contains)).collect(Collectors.toSet());
     }
 
+    private static MultivaluedMap<String, String> rawQueryParameters(UriInfo uriInfo) {
+        MultivaluedMap<String, String> result = new MultivaluedHashMap<>();
+        String query = uriInfo.getRequestUri().getRawQuery();
+        if (query == null || query.isEmpty()) {
+            return result;
+        }
+        for (String pair : query.split("&")) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            int eq = pair.indexOf('=');
+            if (eq < 0) {
+                result.add(pair, "");
+            } else {
+                result.add(pair.substring(0, eq), pair.substring(eq + 1));
+            }
+        }
+        return result;
+    }
 }
