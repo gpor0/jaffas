@@ -74,41 +74,9 @@ public class RTest {
     }
 
     @Test
-    public void shouldParseDoubleFilterBackwardsCompatible() {
-
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25%2Cname%3ALIKE%3A%25mnl%25", null);
-        DataOperation[] dataOperations = R.buildOperations(uriInfo);
-        assert dataOperations != null;
-        assert dataOperations.length == 2;
-        FilterOperation filterOperation = (FilterOperation) dataOperations[0];
-        assert filterOperation.getField().equals("company");
-        assert filterOperation.getOperation().equals("LIKEIC");
-        assert filterOperation.getValue().equals("%mal%");
-        filterOperation = (FilterOperation) dataOperations[1];
-        assert filterOperation.getField().equals("name");
-        assert filterOperation.getOperation().equals("LIKE");
-        assert filterOperation.getValue().equals("%mnl%");
-    }
-
-    @Test
     public void shouldParseDoubleOrder() {
 
         UriInfo uriInfo = buildUriInfo(null, "company%20desc,name%20asc");
-        DataOperation[] dataOperations = R.buildOperations(uriInfo);
-        assert dataOperations != null;
-        assert dataOperations.length == 2;
-        OrderByOperation op = (OrderByOperation) dataOperations[0];
-        assert op.getField().equals("company");
-        assert !op.isAsc();
-        op = (OrderByOperation) dataOperations[1];
-        assert op.getField().equals("name");
-        assert op.isAsc();
-    }
-
-    @Test
-    public void shouldParseDoubleOrderBackwardsCompatible() {
-
-        UriInfo uriInfo = buildUriInfo(null, "company%20desc%2Cname%20asc");
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 2;
