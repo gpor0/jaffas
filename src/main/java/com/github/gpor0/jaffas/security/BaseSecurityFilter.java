@@ -34,6 +34,10 @@ public abstract class BaseSecurityFilter {
         if (subject == null) {
             return null;
         }
+        if (extClaims == null) {
+            //tokens are not required to carry the custom "ext" claim
+            extClaims = Map.of();
+        }
 
         UUID userId;
         final Object userIdClaim = extClaims.get("userId");

@@ -25,7 +25,7 @@ public class DataAccessExceptionMapper extends BaseExceptionMapper implements Ex
     @Override
     public Response toResponse(DataAccessException e) {
 
-        if (e.getMessage().contains(CHILD_EXISTS_MSG)) {
+        if (e.getMessage() != null && e.getMessage().contains(CHILD_EXISTS_MSG)) {
             int status = 423; //locked
             String faultCode = "error.referenceExists";
 

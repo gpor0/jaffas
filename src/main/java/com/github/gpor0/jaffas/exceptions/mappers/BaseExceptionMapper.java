@@ -59,7 +59,32 @@ public abstract class BaseExceptionMapper {
         return result;
     }
 
-    protected Response toResponse(Response.Status status, List<ApiFaultDetails> faultList, Throwable e) {
+    static final String HIDDEN_HEADER_VALUE = "hidden ******";
+
+    private static final Set<String> SENSITIVE_HEADERS = Set.of("authorization", "proxy-authorization", "cookie", "set-cookie");
+
+    /**
+     * Flattens request headers and masks credentials. Header names are case-insensitive (HTTP/2 sends them lowercase),
+     * so the returned map is case-insensitive too.
+     */
+    static Map<String, String> sanitizeHeaders(Map<String, List<String>> requestHeaders) {
+        final Map<String, String> headerMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (requestHeaders == null) {
+            return headerMap;
+        }
+        requestHeaders.forEach((name, values) -> {
+            if (name == null) {
+                return;
+            }
+            String value = SENSITIVE_HEADERS.contains(name.toLowerCase(Locale.ROOT))
+                    ? HIDDEN_HEADER_VALUE
+                    : (values == null ? "" : String.join(",", values));
+            headerMap.merge(name, value, (a, b) -> HIDDEN_HEADER_VALUE.equals(a) ? a : a + "," + b);
+        });
+        return headerMap;
+    }
+
+    protected Response toResponse(Response.Status status,List<ApiFaultDetails> faultList, Throwable e) {
         return toResponse(status.getStatusCode(), faultList, e);
     }
 
@@ -68,14 +93,10 @@ public abstract class BaseExceptionMapper {
         final ApiFault fault = new ApiFault();
         final ApiFaultRequest faultRequest = new ApiFaultRequest();
 
-        final Map<String, String> headerMap = headers.getRequestHeaders().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
-                entry -> String.join(",", entry.getValue())));
-
-        if (headerMap.containsKey("Authorization"))
-            headerMap.put("Authorization", "hidden ******");
+        final Map<String, String> headerMap = sanitizeHeaders(headers.getRequestHeaders());
 
         String rUid = requestContextProxy.getCid();
-        String ipAddr = Optional.ofNullable(headerMap.get("X-Forwarded-For")).orElse(null);
+        String ipAddr = headerMap.get("X-Forwarded-For");
 
         faultRequest.setHeaders(headerMap);
         faultRequest.setrUid(rUid);

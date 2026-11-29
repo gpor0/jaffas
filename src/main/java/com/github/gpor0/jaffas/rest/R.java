@@ -1,5 +1,6 @@
 package com.github.gpor0.jaffas.rest;
 
+import com.github.gpor0.jooreo.Jooreo;
 import com.github.gpor0.jooreo.operations.DataOperation;
 import com.github.gpor0.jooreo.operations.FilterOperation;
 import com.github.gpor0.jooreo.operations.OrderByOperation;
@@ -7,9 +8,14 @@ import com.github.gpor0.jooreo.operations.OrderByOperation;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
+import org.jooq.Condition;
+import org.jooq.Record;
+import org.jooq.Table;
+
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -119,5 +125,26 @@ public class R {
             }
         }
         return result;
+    }
+
+    public static List<Condition> getFilterFields(Table<? extends Record> table, String filterPrefix, DataOperation... operations) {
+        if (operations == null || filterPrefix == null) {
+            return List.of();
+        }
+        final String prefix = filterPrefix.endsWith(".") ? filterPrefix.substring(0, filterPrefix.length() - 1) : filterPrefix;
+
+        return Stream.of(operations)
+                .filter(operation -> operation != null && operation.getClass() == FilterOperation.class)
+                .map(operation -> (FilterOperation) operation)
+                .filter(op -> op.getField() != null)
+                .filter(op -> {
+                    String[] path = op.getField().split("\\.");
+                    return path.length >= 2 && prefix.equals(path[path.length - 2]);
+                })
+                .map(op -> {
+                    String field = op.getField().substring(op.getField().lastIndexOf('.') + 1);
+                    return new FilterOperation(field, op.getOperation(), op.getValue());
+                })
+                .map(op -> Jooreo.buildCondition(table, op)).collect(Collectors.toList());
     }
 }

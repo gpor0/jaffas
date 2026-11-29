@@ -66,9 +66,19 @@ public class IdGenerator {
 
     public static String getPrefixedTimedId(int length, String prefix, Function<String, Object> check) {
         int yr = LocalDateTime.now().getYear() % 100;
-        String base = prefix + yr;
-        String randomCode = new IdGenerator(10).encrypt(new SecureRandom().nextInt(Integer.MAX_VALUE)).substring(0, length - base.length());
-        String code = (base + randomCode).toUpperCase();
+        String base = (prefix == null ? "" : prefix) + yr;
+        int randomLength = length - base.length();
+        if (randomLength < 1) {
+            throw new IllegalArgumentException("length " + length + " leaves no room for a random part after '" + base + "'");
+        }
+        //a single hash is at least 10 characters; append more when a longer code is requested
+        final IdGenerator generator = new IdGenerator(10);
+        final SecureRandom random = new SecureRandom();
+        final StringBuilder randomCode = new StringBuilder();
+        while (randomCode.length() < randomLength) {
+            randomCode.append(generator.encrypt(random.nextInt(Integer.MAX_VALUE)));
+        }
+        String code = (base + randomCode.substring(0, randomLength)).toUpperCase();
 
         if (check != null) {
             int i = 0;
@@ -76,7 +86,7 @@ public class IdGenerator {
                 if (i > 15) {
                     //infinite loop violation check
                     //looks like there is a problem in random code generation: either too long prefix and to short length resulting in low entropy causing unable to find free codes
-                    throw new UnknownManagedException(new Exception("errors.noCodesLeft"));
+                    throw new UnknownManagedException(new Exception("errors.noCodesLeft"), "errors.noCodesLeft");
                 }
                 code = getPrefixedTimedId(length, prefix, null);
                 i++;
@@ -211,7 +221,8 @@ public class IdGenerator {
                 firstIndex += (i + 1) * numbers[i];
             }
 
-            int guardIndex = firstIndex % guards_.size();
+            //firstIndex may overflow to a negative value; floorMod keeps the result identical for non-negative values
+            int guardIndex = Math.floorMod(firstIndex, guards_.size());
             char guard = guards_.get(guardIndex);
             ret = guard + ret;
 

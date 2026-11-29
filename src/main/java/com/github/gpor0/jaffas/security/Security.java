@@ -72,39 +72,57 @@ public abstract class Security {
         final Map<String, String> permissionDescMap = new HashMap<>();
 
         this.getRoles().stream().forEach(appRole -> {
-            scopeMap.put(appRole.getName(), appRole.getPermissions());
+            //copy, so parsing does not mutate the caller's ApplicationRole
+            scopeMap.put(appRole.getName(), new HashSet<>(appRole.getPermissions()));
             scopeDescMap.put(appRole.getName(), appRole.getDescription());
             appRole.getPermissions().stream().forEach(perm -> permissionDescMap.put(perm, null));
         });
 
 
         final Map<String, Map> components = (Map<String, Map>) obj.get("components");
-        final Map<String, Map> securitySchemes = (Map<String, Map>) components.get("securitySchemes");
-        for (Map.Entry<String, Map> def : securitySchemes.entrySet()) {
-            Map<String, Map> flows = (Map) def.getValue().get("flows");
-            if (!"oauth2".equalsIgnoreCase(def.getValue().get("type").toString())) {
-                continue;
-            }
-            for (Map.Entry<String, Map> flow : flows.entrySet()) {
-                if (flow != null) {
+        final Map<String, Map> securitySchemes = components == null ? null : (Map<String, Map>) components.get("securitySchemes");
+        if (securitySchemes != null) {
+            for (Map.Entry<String, Map> def : securitySchemes.entrySet()) {
+                if (def.getValue() == null || !"oauth2".equalsIgnoreCase(String.valueOf(def.getValue().get("type")))) {
+                    continue;
+                }
+                Map<String, Map> flows = (Map) def.getValue().get("flows");
+                if (flows == null) {
+                    continue;
+                }
+                for (Map.Entry<String, Map> flow : flows.entrySet()) {
+                    if (flow == null || flow.getValue() == null) {
+                        continue;
+                    }
                     Map<String, String> scopeNameDesc = (Map<String, String>) flow.getValue().get("scopes");
-                    scopeNameDesc.entrySet().stream().forEach(e -> {
-                        scopeMap.put(e.getKey(), new HashSet<>());
-                        scopeDescMap.put(e.getKey(), e.getValue());
+                    if (scopeNameDesc == null) {
+                        continue;
+                    }
+                    scopeNameDesc.forEach((scope, desc) -> {
+                        //keep permissions of roles defined in code (or in another flow)
+                        scopeMap.computeIfAbsent(scope, k -> new HashSet<>());
+                        scopeDescMap.compute(scope, (k, existing) -> existing != null ? existing : desc);
                     });
                 }
             }
         }
 
-        final Map<String, Map> map = (Map<String, Map>) obj.get("paths");
-        for (Map.Entry<String, Map> path : map.entrySet()) {
-            Map<String, Map> api = path.getValue();
-            for (Map.Entry<String, Map> method : api.entrySet()) {
+        final Map<String, Object> map = (Map<String, Object>) obj.get("paths");
+        for (Map.Entry<String, Object> path : (map == null ? Map.<String, Object>of() : map).entrySet()) {
+            if (!(path.getValue() instanceof Map)) {
+                continue;
+            }
+            Map<String, Object> api = (Map<String, Object>) path.getValue();
+            for (Map.Entry<String, Object> method : api.entrySet()) {
+                //path items also hold non-operation keys such as "parameters" (a list), "summary", "$ref"...
+                if (!(method.getValue() instanceof Map)) {
+                    continue;
+                }
 
                 final Set<String> methodRoles = new HashSet<>();
                 final Set<String> methodPermissions = new HashSet<>();
 
-                final Map methodProps = method.getValue();
+                final Map methodProps = (Map) method.getValue();
                 final String operationId = (String) methodProps.get("operationId");
                 final String description = (String) methodProps.get("description");
 
@@ -133,21 +151,22 @@ public abstract class Security {
                     }
                 }
 
-                if (useXSecurity) {
-                    final List<Map<String, String>> xSecurity = (List<Map<String, String>>) methodProps.get("x-security");
-                    if (xSecurity == null) {
-                        continue;
+                final List<Map<String, Object>> xSecurity = useXSecurity ? (List<Map<String, Object>>) methodProps.get("x-security") : null;
+                if (xSecurity != null) {
+                    //entries such as "- 'pet:write':" have a null value, so Collectors.toMap cannot be used
+                    final Map<String, String> permissions = new LinkedHashMap<>();
+                    for (Map<String, Object> item : xSecurity) {
+                        if (item == null) {
+                            continue;
+                        }
+                        item.forEach((name, value) -> {
+                            if (name == null || scopeMap.containsKey(name)) {
+                                return; //roles are not permissions
+                            }
+                            String desc = value == null ? null : value.toString();
+                            permissions.put(name, R.isBlank(desc) ? description : desc);
+                        });
                     }
-
-                    final Map<String, String> xSecurities = xSecurity.stream().map(Map::entrySet).flatMap(Collection::stream).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-
-                    final Set<String> roles = xSecurities.keySet().stream().filter(scopeMap::containsKey).collect(Collectors.toSet());
-
-                    final Map<String, String> permissions = xSecurities.entrySet().stream().filter(sec -> !roles.contains(sec.getKey())).peek(e -> {
-                        if (R.isBlank(e.getValue()))
-                            e.setValue(description);
-                    })
-                            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
                     permissionDescMap.putAll(permissions);
                     methodPermissions.addAll(permissions.keySet());

@@ -1,6 +1,7 @@
 import com.github.gpor0.jaffas.rest.R;
 import com.github.gpor0.jooreo.operations.DataOperation;
 import com.github.gpor0.jooreo.operations.FilterOperation;
+import com.github.gpor0.jooreo.operations.OrderByOperation;
 import jakarta.ws.rs.core.*;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +16,7 @@ public class RTest {
     @Test
     public void shouldParseSingleFilterComma() {
 
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%2C%25");
+        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%2C%25", null);
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 1;
@@ -28,7 +29,7 @@ public class RTest {
     @Test
     public void shouldParseDoubleFilterComma() {
 
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%2C%25,name%3ALIKE%3A%25mnl%2C%25");
+        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%2C%25,name%3ALIKE%3A%25mnl%2C%25", null);
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 2;
@@ -45,7 +46,7 @@ public class RTest {
     @Test
     public void shouldParseSingleFilter() {
 
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25");
+        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25", null);
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 1;
@@ -58,7 +59,7 @@ public class RTest {
     @Test
     public void shouldParseDoubleFilter() {
 
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25,name%3ALIKE%3A%25mnl%25");
+        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25,name%3ALIKE%3A%25mnl%25", null);
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 2;
@@ -75,7 +76,7 @@ public class RTest {
     @Test
     public void shouldParseDoubleFilterBackwardsCompatible() {
 
-        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25%2Cname%3ALIKE%3A%25mnl%25");
+        UriInfo uriInfo = buildUriInfo("company%3ALIKEIC%3A%25mal%25%2Cname%3ALIKE%3A%25mnl%25", null);
         DataOperation[] dataOperations = R.buildOperations(uriInfo);
         assert dataOperations != null;
         assert dataOperations.length == 2;
@@ -89,7 +90,37 @@ public class RTest {
         assert filterOperation.getValue().equals("%mnl%");
     }
 
-    private UriInfo buildUriInfo(String filterQp) {
+    @Test
+    public void shouldParseDoubleOrder() {
+
+        UriInfo uriInfo = buildUriInfo(null, "company%20desc,name%20asc");
+        DataOperation[] dataOperations = R.buildOperations(uriInfo);
+        assert dataOperations != null;
+        assert dataOperations.length == 2;
+        OrderByOperation op = (OrderByOperation) dataOperations[0];
+        assert op.getField().equals("company");
+        assert !op.isAsc();
+        op = (OrderByOperation) dataOperations[1];
+        assert op.getField().equals("name");
+        assert op.isAsc();
+    }
+
+    @Test
+    public void shouldParseDoubleOrderBackwardsCompatible() {
+
+        UriInfo uriInfo = buildUriInfo(null, "company%20desc%2Cname%20asc");
+        DataOperation[] dataOperations = R.buildOperations(uriInfo);
+        assert dataOperations != null;
+        assert dataOperations.length == 2;
+        OrderByOperation op = (OrderByOperation) dataOperations[0];
+        assert op.getField().equals("company");
+        assert !op.isAsc();
+        op = (OrderByOperation) dataOperations[1];
+        assert op.getField().equals("name");
+        assert op.isAsc();
+    }
+
+    private UriInfo buildUriInfo(String filterQp, String orderQp) {
         return new UriInfo() {
             @Override
             public String getPath() {
@@ -114,7 +145,9 @@ public class RTest {
             @Override
             public URI getRequestUri() {
                 try {
-                    return new URI("http://localhost:8080/service/api/customers?rel=customerBranches&filter=company%3ALIKEIC%3A%25mal%2C%25");
+                    String f = filterQp == null ? "" : "&filter=" + filterQp;
+                    String o = orderQp == null ? "" : "&order=" + orderQp;
+                    return new URI("http://localhost:8080/service/api/customers?rel=customerBranches" + f + o);
                 } catch (URISyntaxException e) {
                     throw new RuntimeException(e);
                 }
@@ -172,11 +205,15 @@ public class RTest {
             public MultivaluedMap<String, String> getQueryParameters(boolean b) {
 
                 String qp = URLDecoder.decode(filterQp, StandardCharsets.UTF_8);
-                String urlEscapedQp = filterQp;
+                String urlEscapedFQp = filterQp;
+
+                String oqp = URLDecoder.decode(orderQp, StandardCharsets.UTF_8);
+                String urlEscapedOQp = orderQp;
 
                 MultivaluedMap<String, String> map = new MultivaluedHashMap();
                 map.put("rel", List.of("customerBranches"));
-                map.put("filter", List.of(b ? qp : urlEscapedQp));
+                map.put("filter", List.of(b ? qp : urlEscapedFQp));
+                map.put("order", List.of(b ? oqp : urlEscapedOQp));
 
                 return map;
             }

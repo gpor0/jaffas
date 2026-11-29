@@ -33,10 +33,7 @@ public class SecurityServiceBean implements SecurityService {
 
             String authHeader = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
 
-            if (tokenUrl.endsWith("/token")) {
-                tokenUrl = tokenUrl.split("/token")[0];
-            }
-            final URL url = new URL(tokenUrl);
+            final URL url = new URL(tokenBaseUrl(tokenUrl));
 
             final OauthApi api = RestClientBuilder.newBuilder()
                     .baseUrl(url)
@@ -49,6 +46,14 @@ public class SecurityServiceBean implements SecurityService {
         } catch (Exception e) {
             throw new IntegrationException("oauth", e);
         }
+    }
+
+    /**
+     * OauthApi already appends "/token", so strip only a trailing "/token" from the configured URL.
+     */
+    static String tokenBaseUrl(String tokenUrl) {
+        final String suffix = "/token";
+        return tokenUrl.endsWith(suffix) ? tokenUrl.substring(0, tokenUrl.length() - suffix.length()) : tokenUrl;
     }
 
     @Override

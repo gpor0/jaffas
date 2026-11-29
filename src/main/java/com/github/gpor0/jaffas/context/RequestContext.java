@@ -25,24 +25,34 @@ public class RequestContext {
         this.scopes = scopes;
     }
 
+    /**
+     * @return true once {@link #init} was called for the current request
+     */
+    public boolean isInitialized() {
+        return userId != null;
+    }
+
+    /**
+     * @return null when the context was not initialized, otherwise the (possibly empty) user id
+     */
     public Optional<UUID> getUserId() {
         return userId;
     }
 
     public Set<String> getRoles() {
-        return roles;
+        return roles == null ? Set.of() : roles;
     }
 
     public boolean hasRole(String role) {
-        return roles.contains(role);
+        return getRoles().contains(role);
     }
 
     public Set<String> getScopes() {
-        return scopes;
+        return scopes == null ? Set.of() : scopes;
     }
 
     public boolean hasScope(String scope) {
-        return scopes.contains(scope);
+        return getScopes().contains(scope);
     }
 
     public String getCid() {
@@ -81,8 +91,7 @@ public class RequestContext {
     public Optional<String> language() {
 
         if (headers == null) {
-            //queryParameters == null ? null : queryParameters.getFirst("lang");
-            return null;
+            return Optional.empty();
         }
 
         final Locale acceptableLocale = acceptableLocale();

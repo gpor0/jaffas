@@ -15,12 +15,18 @@ import static com.github.gpor0.jaffas.security.Security.SCOPE_WILDCARD;
  */
 public abstract class AbstractRequestContextProxy implements RequestContextProxy {
 
-    public static final UUID SYSTEM_UID = UUID.fromString("000fa15e-b00b-babe-e475-deadbeef00");
-    public static final UUID PUBLIC_USER_UID = UUID.fromString("deadbeef-dead-beef-dead-beefdeadbe");
+    // Canonical form of the values these constants have always had (the old literals were short and got zero-padded by UUID.fromString)
+    public static final UUID SYSTEM_UID = UUID.fromString("000fa15e-b00b-babe-e475-00deadbeef00");
+    public static final UUID PUBLIC_USER_UID = UUID.fromString("deadbeef-dead-beef-dead-00beefdeadbe");
 
     @Inject
     protected Config config;
 
+    /**
+     * Returns SYSTEM_UID only when no request is active (background/system work). Inside an active request the caller is
+     * the authenticated user, or PUBLIC_USER_UID when the request context was never initialized or carries no user,
+     * so an un-initialized request can never get system (wildcard) privileges.
+     */
     @Override
     public UUID getId() {
         try {
@@ -29,8 +35,9 @@ public abstract class AbstractRequestContextProxy implements RequestContextProxy
                 return userId.orElse(PUBLIC_USER_UID);
             }
         } catch (ContextNotActiveException e) {
+            return SYSTEM_UID;
         }
-        return SYSTEM_UID;
+        return PUBLIC_USER_UID;
     }
 
     @Override
@@ -54,7 +61,7 @@ public abstract class AbstractRequestContextProxy implements RequestContextProxy
         return getRequestContext().hasScope(s);
     }
 
-    private RequestContext getRequestContext() {
+    protected RequestContext getRequestContext() {
         return CDI.current().select(RequestContext.class).get();
     }
 
