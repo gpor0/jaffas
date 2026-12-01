@@ -17,7 +17,7 @@ public class ForbiddenExceptionMapper extends BaseExceptionMapper implements Exc
     public Response toResponse(ForbiddenException e) {
 
         ApiFaultDetails faultDetails = new ApiFaultDetails();
-        faultDetails.setFaultCode(e.getCauseMsg());
+        faultDetails.setFaultCode(e.getCauseMsg() == null ? "errors.insufficientPrivileges" : e.getCauseMsg());
 
         LOG.warn(e.getMessage());
         LOG.debug(e.getMessage(), e);

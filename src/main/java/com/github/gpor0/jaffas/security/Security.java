@@ -65,7 +65,8 @@ public abstract class Security {
      */
     public SyncRolePermissions readYamlSecurity(InputStream yamlStream, boolean useXSecurity) {
         final Yaml yaml = new Yaml();
-        final Map<String, Object> obj = yaml.load(yamlStream);
+        final Map<String, Object> loaded = yaml.load(yamlStream);
+        final Map<String, Object> obj = loaded == null ? Map.of() : loaded;
 
         final Map<String, Set<String>> scopeMap = new HashMap<>();
         final Map<String, String> scopeDescMap = new HashMap<>();
@@ -130,7 +131,13 @@ public abstract class Security {
 
                 if (securities != null) {
                     for (Map<String, List<String>> auth : securities) {
+                        if (auth == null) {
+                            continue;
+                        }
                         for (Map.Entry<String, List<String>> scope : auth.entrySet()) {
+                            if (scope.getValue() == null) {
+                                continue;
+                            }
                             Set<String> permissions = new HashSet<>(scope.getValue());
                             Set<String> roles = new HashSet<>(scopeMap.keySet());
                             roles.retainAll(permissions);

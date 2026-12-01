@@ -18,7 +18,7 @@ public class RequestContext {
 
     public void init(final String cid, final UriInfo uriInfo, final UUID userId, final Set<String> roles, final Set<String> scopes, final HttpHeaders headers) {
         this.cid = cid;
-        this.queryParameters = uriInfo.getQueryParameters();
+        this.queryParameters = uriInfo == null ? null : uriInfo.getQueryParameters();
         this.headers = headers;
         this.userId = Optional.ofNullable(userId);
         this.roles = roles;
@@ -74,7 +74,8 @@ public class RequestContext {
 
     public List<String> getQueryParamValues(String paramName) {
         List<String> param = queryParameters == null ? null : queryParameters.get(paramName);
-        return param;
+        //never null, consistent with AbstractRequestContextProxy outside of a request
+        return param == null ? List.of() : param;
     }
 
     public Locale acceptableLocale() {

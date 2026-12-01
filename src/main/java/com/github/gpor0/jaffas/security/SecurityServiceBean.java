@@ -39,8 +39,12 @@ public class SecurityServiceBean implements SecurityService {
                     .baseUrl(url)
                     .build(OauthApi.class);
 
-            // since we implement client integration via wildcard (all permissions)
-            return api.getToken(authHeader, "client_credentials", audience, Security.SCOPE_WILDCARD);
+            try {
+                // since we implement client integration via wildcard (all permissions)
+                return api.getToken(authHeader, "client_credentials", audience, Security.SCOPE_WILDCARD);
+            } finally {
+                close(api);
+            }
         } catch (MalformedURLException e) {
             throw new NoSuchElementException("Invalid url:" + e.getMessage());
         } catch (Exception e) {
@@ -76,7 +80,29 @@ public class SecurityServiceBean implements SecurityService {
 
         String clientId = config.getValue("auth.client.clientId", String.class);
 
-        Token token = getToken(audience);
-        api.syncPermissions(token.getTokenType() + " " + token.getAccessToken(), clientId, syncRolePermissions);
+        try {
+            Token token = getToken(audience);
+            String tokenType = token.getTokenType() == null || token.getTokenType().isBlank() ? "Bearer" : token.getTokenType();
+            api.syncPermissions(tokenType + " " + token.getAccessToken(), clientId, syncRolePermissions);
+        } catch (IntegrationException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IntegrationException("iam", e);
+        } finally {
+            close(api);
+        }
+    }
+
+    /**
+     * MicroProfile Rest Client proxies implement AutoCloseable; not closing them leaks connections.
+     */
+    private static void close(Object client) {
+        if (client instanceof AutoCloseable) {
+            try {
+                ((AutoCloseable) client).close();
+            } catch (Exception ignored) {
+                //nothing useful to do
+            }
+        }
     }
 }

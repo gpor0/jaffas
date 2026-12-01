@@ -50,7 +50,8 @@ public class R {
 
     public static DataOperation[] buildOperations(UriInfo uri) {
 
-        String order = rawQueryParameters(uri).getFirst("order");
+        final MultivaluedMap<String, String> queryParameters = rawQueryParameters(uri);
+        String order = queryParameters.getFirst("order");
 
         Stream<DataOperation> orderByOpsStream;
         if (order != null && !order.isBlank()) {
@@ -59,7 +60,7 @@ public class R {
             orderByOpsStream = Stream.empty();
         }
 
-        String filter = rawQueryParameters(uri).getFirst("filter");
+        String filter = queryParameters.getFirst("filter");
 
         Stream<DataOperation> filterOpsStream;
         if (filter != null && !filter.isBlank()) {
@@ -73,15 +74,17 @@ public class R {
 
     public static String snakeToCamelCase(String s) {
         String[] parts = s.toLowerCase().split("_");
-        StringBuffer camelCaseString = new StringBuffer();
-        int i = 0;
+        StringBuilder camelCaseString = new StringBuilder();
         for (String part : parts) {
-            if (i == 0) {
+            //consecutive or leading underscores produce empty parts
+            if (part.isEmpty()) {
+                continue;
+            }
+            if (camelCaseString.length() == 0) {
                 camelCaseString.append(part);
             } else {
                 camelCaseString.append(part.substring(0, 1).toUpperCase()).append(part.substring(1));
             }
-            i++;
         }
         return camelCaseString.toString();
     }

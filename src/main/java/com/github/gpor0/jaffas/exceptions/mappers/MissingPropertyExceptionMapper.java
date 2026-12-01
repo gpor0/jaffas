@@ -24,7 +24,9 @@ public class MissingPropertyExceptionMapper extends BaseExceptionMapper implemen
         faultDetails.setFaultCode(faultCode);
 
         Map<String, String> fieldMap = new HashMap<>();
-        fieldMap.put(e.getFieldName(), "");
+        if (e.getFieldName() != null) {
+            fieldMap.put(e.getFieldName(), "");
+        }
         faultDetails.setFields(fieldMap);
 
         LOG.error(e.getMessage());
