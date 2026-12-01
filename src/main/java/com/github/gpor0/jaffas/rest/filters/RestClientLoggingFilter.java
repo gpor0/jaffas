@@ -11,11 +11,12 @@ public class RestClientLoggingFilter implements ClientRequestFilter, ClientRespo
 
     @Override
     public void filter(ClientRequestContext clientRequestContext) {
-        LOG.info("client req {}", clientRequestContext);
+        //never log headers or entity: requests carry credentials (Authorization) and tokens
+        LOG.info("client req {} {}", clientRequestContext.getMethod(), clientRequestContext.getUri());
     }
 
     @Override
     public void filter(ClientRequestContext clientRequestContext, ClientResponseContext clientResponseContext) {
-        LOG.info("client resp {}", clientResponseContext);
+        LOG.info("client resp {} {} -> {}", clientRequestContext.getMethod(), clientRequestContext.getUri(), clientResponseContext.getStatus());
     }
 }

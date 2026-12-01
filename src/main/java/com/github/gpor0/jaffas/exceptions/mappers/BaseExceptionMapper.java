@@ -6,6 +6,7 @@ import com.github.gpor0.jaffas.exceptions.UnknownManagedException;
 import com.github.gpor0.jaffas.exceptions.model.ApiFault;
 import com.github.gpor0.jaffas.exceptions.model.ApiFaultDetails;
 import com.github.gpor0.jaffas.exceptions.model.ApiFaultRequest;
+import com.github.gpor0.jaffas.rest.R;
 import com.github.gpor0.jooreo.RequestContextProxy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.NotSupportedException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.*;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -61,7 +63,8 @@ public abstract class BaseExceptionMapper {
 
     static final String HIDDEN_HEADER_VALUE = "hidden ******";
 
-    private static final Set<String> SENSITIVE_HEADERS = Set.of("authorization", "proxy-authorization", "cookie", "set-cookie");
+    private static final Set<String> SENSITIVE_HEADERS = Set.of("authorization", "proxy-authorization", "cookie", "set-cookie",
+            "x-api-key", "x-auth-token", "x-csrf-token", "x-xsrf-token");
 
     /**
      * Flattens request headers and masks credentials. Header names are case-insensitive (HTTP/2 sends them lowercase),
@@ -84,7 +87,19 @@ public abstract class BaseExceptionMapper {
         return headerMap;
     }
 
-    protected Response toResponse(Response.Status status,List<ApiFaultDetails> faultList, Throwable e) {
+    /**
+     * True when the client accepts JSON: application/json, any +json type (e.g. application/problem+json) or a wildcard.
+     * A missing Accept header is reported by JAX-RS as a wildcard.
+     */
+    static boolean acceptsJson(List<MediaType> acceptableMediaTypes) {
+        if (acceptableMediaTypes == null || acceptableMediaTypes.isEmpty()) {
+            return true;
+        }
+        return acceptableMediaTypes.stream().anyMatch(m -> m.isCompatible(MediaType.APPLICATION_JSON_TYPE)
+                || (m.getSubtype() != null && m.getSubtype().endsWith("+json")));
+    }
+
+    protected Response toResponse(Response.Status status, List<ApiFaultDetails> faultList, Throwable e) {
         return toResponse(status.getStatusCode(), faultList, e);
     }
 
@@ -106,21 +121,20 @@ public abstract class BaseExceptionMapper {
         fault.setRequest(faultRequest);
         fault.setDetails(faultList);
 
-        final EnvironmentEnum env = environment.getEnvironment();
-        if (env != EnvironmentEnum.PROD && env != EnvironmentEnum.STAGE) {
+        //fail closed: an unknown/unconfigured environment must not leak stack traces
+        final EnvironmentEnum env = environment == null ? null : environment.getEnvironment();
+        if (e != null && (env == EnvironmentEnum.DEV || env == EnvironmentEnum.TEST || env == EnvironmentEnum.STAGE)) {
             StringWriter sw = new StringWriter();
             PrintWriter pw = new PrintWriter(sw);
             e.printStackTrace(pw);
             fault.setDebug(sw.toString());
         }
 
-        Optional<MediaType> jsonMediaType = headers.getAcceptableMediaTypes().stream().filter(m -> "json".equals(m.getSubtype())).findFirst();
-
-        if (jsonMediaType.isEmpty()) {
+        if (!acceptsJson(headers.getAcceptableMediaTypes())) {
             return Response.status(status).build();
         }
 
-        return Response.status(status).entity(fault).build();
+        return Response.status(status).type(MediaType.APPLICATION_JSON_TYPE).entity(fault).build();
     }
 
     public Response toResponse(Exception e) {
@@ -139,6 +153,17 @@ public abstract class BaseExceptionMapper {
         } else if (e instanceof NotSupportedException) {
             LOG.error(e.getMessage());
             return Response.status(Response.Status.UNSUPPORTED_MEDIA_TYPE).entity(e.getMessage()).build();
+        } else if (e instanceof WebApplicationException) {
+            //keep the status chosen by the JAX-RS runtime/resource (400 bad param, 406 not acceptable, ...) instead of 500
+            final int code = ((WebApplicationException) e).getResponse().getStatus();
+            final Response.Status webStatus = Response.Status.fromStatusCode(code);
+            if (code >= 500 || webStatus == null) {
+                LOG.error(e.getMessage(), e);
+            } else {
+                status = webStatus;
+                faultCode = "error." + R.snakeToCamelCase(webStatus.name());
+                LOG.warn(e.getMessage() + ": " + request.getMethod() + " " + uriInfo.getRequestUri());
+            }
         } else {
             LOG.error(e.getMessage(), e);
         }

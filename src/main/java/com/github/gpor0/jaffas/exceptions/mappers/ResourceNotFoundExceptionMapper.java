@@ -24,7 +24,9 @@ public class ResourceNotFoundExceptionMapper extends BaseExceptionMapper impleme
         faultDetails.setFaultCode(faultCode);
 
         Map<String, String> fieldMap = new HashMap<>();
-        fieldMap.put(e.getResourceName(), e.getId());
+        if (e.getResourceName() != null) {
+            fieldMap.put(e.getResourceName(), e.getId());
+        }
         faultDetails.setFields(fieldMap);
 
         LOG.error(e.getMessage());

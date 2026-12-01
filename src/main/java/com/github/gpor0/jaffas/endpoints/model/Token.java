@@ -51,7 +51,7 @@ public class Token {
     @Override
     public String toString() {
         return "Token{" +
-                "accessToken='" + accessToken + '\'' +
+                "accessToken='" + (accessToken == null ? null : "******") + '\'' +
                 ", expiresIn=" + expiresIn +
                 ", scope='" + scope + '\'' +
                 ", tokenType='" + tokenType + '\'' +

@@ -87,7 +87,7 @@ public abstract class AbstractRequestContextProxy implements RequestContextProxy
             return getRequestContext().getQueryParamValues(paramName);
         } catch (ContextNotActiveException e) {
         }
-        return Arrays.asList();
+        return List.of();
     }
 
     @Override

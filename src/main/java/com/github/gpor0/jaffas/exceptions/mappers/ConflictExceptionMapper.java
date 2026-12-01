@@ -29,10 +29,13 @@ public class ConflictExceptionMapper extends BaseExceptionMapper implements Exce
         Object value = e.getValue();
         Object[] fieldValues = e.getFieldValues();
 
-        fieldMap.put(field, Objects.toString(value, null));
+        //a null key cannot be serialized to JSON and would turn the 409 into a 500
+        if (field != null) {
+            fieldMap.put(field, Objects.toString(value, null));
+        }
 
-        if (fieldValues != null && fieldValues.length > 0) {
-            for (int i = 0; i < fieldValues.length && fieldValues.length > i + 1; i = i + 2) {
+        if (fieldValues != null) {
+            for (int i = 0; i + 1 < fieldValues.length; i = i + 2) {
                 fieldMap.put(String.valueOf(fieldValues[i]), Objects.toString(fieldValues[i + 1], null));
             }
         }

@@ -17,7 +17,7 @@ public class UnauthorizedExceptionMapper extends BaseExceptionMapper implements 
     public Response toResponse(UnauthorizedException e) {
 
         ApiFaultDetails faultDetails = new ApiFaultDetails();
-        faultDetails.setFaultCode(e.getCauseMsg());
+        faultDetails.setFaultCode(e.getCauseMsg() == null ? "errors.unauthorized" : e.getCauseMsg());
 
         LOG.warn(e.getMessage());
         LOG.debug(e.getMessage(), e);

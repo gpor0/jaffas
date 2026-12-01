@@ -59,9 +59,12 @@ public class IdGenerator {
         alphabet_ = consistentShuffle(alphabet_.replaceAll(" ", ""), salt_);
     }
 
+    //the generator is immutable after construction, so one instance can be shared between threads
+    private static final IdGenerator DEFAULT_GENERATOR = new IdGenerator(10);
+    private static final SecureRandom RANDOM = new SecureRandom();
+
     public static String getId() {
-        return new IdGenerator(10).encrypt(
-                new SecureRandom().nextInt(Integer.MAX_VALUE)).toUpperCase();
+        return DEFAULT_GENERATOR.encrypt(RANDOM.nextInt(Integer.MAX_VALUE)).toUpperCase();
     }
 
     public static String getPrefixedTimedId(int length, String prefix, Function<String, Object> check) {
@@ -72,11 +75,9 @@ public class IdGenerator {
             throw new IllegalArgumentException("length " + length + " leaves no room for a random part after '" + base + "'");
         }
         //a single hash is at least 10 characters; append more when a longer code is requested
-        final IdGenerator generator = new IdGenerator(10);
-        final SecureRandom random = new SecureRandom();
         final StringBuilder randomCode = new StringBuilder();
         while (randomCode.length() < randomLength) {
-            randomCode.append(generator.encrypt(random.nextInt(Integer.MAX_VALUE)));
+            randomCode.append(DEFAULT_GENERATOR.encrypt(RANDOM.nextInt(Integer.MAX_VALUE)));
         }
         String code = (base + randomCode.substring(0, randomLength)).toUpperCase();
 
@@ -182,6 +183,11 @@ public class IdGenerator {
     }
 
     public String encrypt(long... numbers) {
+        for (long number : numbers) {
+            if (number < 0) {
+                throw new IllegalArgumentException("negative numbers cannot be encrypted: " + number);
+            }
+        }
         return encode(numbers, alphabet_, salt_, minHashLength_);
     }
 
@@ -204,7 +210,7 @@ public class IdGenerator {
                 lotteryChar = lottery.charAt(0);
                 ret += lotteryChar;
 
-                alphabet = lotteryChar + alphabet.replaceAll(String.valueOf(lotteryChar), "");
+                alphabet = lotteryChar + alphabet.replace(String.valueOf(lotteryChar), "");
             }
 
             alphabet = consistentShuffle(alphabet, ((int) lotteryChar & 12345) + salt);
@@ -265,7 +271,8 @@ public class IdGenerator {
 
         for (int i = 0; i < hash.length(); i++) {
             int pos = alphabet.indexOf(hash.charAt(i));
-            number += pos * (long) Math.pow(alphabet.length(), hash.length() - i - 1);
+            //integer arithmetic: Math.pow loses precision above 2^53
+            number = number * alphabet.length() + pos;
         }
 
         return number;
@@ -280,7 +287,7 @@ public class IdGenerator {
             char lotteryChar = 0;
 
             for (char guard : guards_) {
-                hash = hash.replaceAll(String.valueOf(guard), " ");
+                hash = hash.replace(String.valueOf(guard), " ");
             }
 
             String[] hashSplit = hash.split(" ");
@@ -288,7 +295,7 @@ public class IdGenerator {
             hash = hashSplit[hashSplit.length == 3 || hashSplit.length == 2 ? 1 : 0];
 
             for (char sep : seps_) {
-                hash = hash.replaceAll(String.valueOf(sep), " ");
+                hash = hash.replace(String.valueOf(sep), " ");
             }
 
             String[] hashArray = hash.split(" ");
@@ -299,7 +306,7 @@ public class IdGenerator {
                     if (i == 0) {
                         lotteryChar = hash.charAt(0);
                         subHash = subHash.substring(1);
-                        alphabet = lotteryChar + alphabet_.replaceAll(String.valueOf(lotteryChar), "");
+                        alphabet = lotteryChar + alphabet_.replace(String.valueOf(lotteryChar), "");
                     }
                 }
 

@@ -1,6 +1,7 @@
 package com.github.gpor0.jaffas.security;
 
 import com.github.gpor0.jaffas.exceptions.ForbiddenException;
+import com.github.gpor0.jaffas.exceptions.UnauthorizedException;
 import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.Extension;
 import io.swagger.annotations.ExtensionProperty;
@@ -27,7 +28,8 @@ public abstract class BaseSecurityFilter {
 
     private static final Logger LOG = Logger.getLogger(BaseSecurityFilter.class.getName());
 
-    private static final Map<String, Set<String>> METHOD_SCOPE_CACHE = new ConcurrentHashMap<>();
+    //keyed by the annotation itself: resource names are not guaranteed to be unique across resource classes
+    private static final Map<ApiOperation, Set<String>> METHOD_SCOPE_CACHE = new ConcurrentHashMap<>();
 
     public static AccessToken mapToAccessTokenData(String subject, Set<String> scopes, Map<String, Object> extClaims) {
 
@@ -39,26 +41,11 @@ public abstract class BaseSecurityFilter {
             extClaims = Map.of();
         }
 
-        UUID userId;
-        final Object userIdClaim = extClaims.get("userId");
-        if (userIdClaim == null) {
-            userId = SYSTEM_UID;
-        } else if (userIdClaim instanceof String) {
-            userId = UUID.fromString((String) userIdClaim);
-        } else {
-            userId = UUID.fromString(userIdClaim.toString().replace("\"", ""));
-        }
+        final UUID parsedUserId = parseUuidClaim("userId", extClaims.get("userId"));
+        final UUID userId = parsedUserId == null ? SYSTEM_UID : parsedUserId;
 
         //admin user and client application does not have tenant set
-        UUID tenantId = null;
-        final Object tenantIdClaim = extClaims.get("tenantId");
-        if (tenantIdClaim != null) {
-            if (tenantIdClaim instanceof String) {
-                tenantId = UUID.fromString((String) tenantIdClaim);
-            } else {
-                tenantId = UUID.fromString(tenantIdClaim.toString().replace("\"", ""));
-            }
-        }
+        final UUID tenantId = parseUuidClaim("tenantId", extClaims.get("tenantId"));
 
         final Object rolesClaim = extClaims.get("roles");
         Set<String> roles = null;
@@ -76,6 +63,37 @@ public abstract class BaseSecurityFilter {
         accessToken.setScopes(scopes);
 
         return accessToken;
+    }
+
+    /**
+     * A malformed id claim is a bad token, not a bad request parameter (IllegalArgumentException would be mapped to 400).
+     */
+    private static UUID parseUuidClaim(String name, Object claim) {
+        if (claim == null) {
+            return null;
+        }
+        final String value = claim instanceof String ? (String) claim : claim.toString().replace("\"", "");
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            throw new UnauthorizedException("errors.invalidToken", new IllegalArgumentException("Invalid " + name + " claim", e));
+        }
+    }
+
+    /**
+     * The "scp" claim is usually an array, but some providers issue it as a space delimited string (like "scope").
+     */
+    static Set<String> parseScopes(Object scopeClaim) {
+        if (scopeClaim == null) {
+            return Set.of();
+        }
+        final Stream<String> scopes;
+        if (scopeClaim instanceof Collection) {
+            scopes = ((Collection<?>) scopeClaim).stream().map(String::valueOf);
+        } else {
+            scopes = Stream.of(String.valueOf(scopeClaim).replace("\"", "").split("\\s+"));
+        }
+        return scopes.map(e -> e.replace("\"", "")).filter(Predicate.not(String::isBlank)).collect(Collectors.toSet());
     }
 
     protected static void verifyMethodAccess(String resourceName, Set<String> tokenScopes, Set<String> methodScopes) {
@@ -122,40 +140,40 @@ public abstract class BaseSecurityFilter {
             return null;
         }
 
-        final Set<String> methodScopeSet;
-        String methodName = httpMethod + ":" + resourceName;
-        if (METHOD_SCOPE_CACHE.containsKey(methodName)) {
-            methodScopeSet = METHOD_SCOPE_CACHE.get(methodName);
-        } else {
-            methodScopeSet = new HashSet<>();
-            for (Extension extension : operation.extensions()) {
-                if ("x-security".equals(extension.name())) {
-                    Stream.of(extension.properties()).map(ExtensionProperty::name)
-                            .filter(Objects::nonNull).filter(Predicate.not(String::isBlank)).forEach(methodScopeSet::add);
-                    break;
-                }
-            }
-            METHOD_SCOPE_CACHE.put(methodName, methodScopeSet);
-        }
+        final Set<String> methodScopeSet = METHOD_SCOPE_CACHE.computeIfAbsent(operation, BaseSecurityFilter::methodScopes);
 
         final JsonWebToken jsonWebToken = CDI.current().select(JsonWebToken.class).get();
 
-        if (jsonWebToken == null) {
-            //public call with no token
-            verifyMethodAccess(resourceName, Set.of(), methodScopeSet);
+        //MP-JWT injects a non-null, empty token for anonymous calls, so check the raw token too
+        if (jsonWebToken == null || jsonWebToken.getRawToken() == null) {
+            //public call with no token: missing credentials are 401, not 403
+            if (!methodScopeSet.isEmpty()) {
+                LOG.info(() -> "Anonymous call to protected operation " + resourceName);
+                throw new UnauthorizedException("errors.unauthorized");
+            }
             return null;
         }
         final String subject = jsonWebToken.getSubject();
-        final Collection<Object> tokenScopes = jsonWebToken.getClaim("scp");
         final Map<String, Object> tokenExtClaims = jsonWebToken.getClaim("ext");
 
-        final Set<String> tokenScopeSet = tokenScopes == null ? Set.of() : tokenScopes.stream().map(String::valueOf).map(e -> e.replaceAll("\"", "")).collect(Collectors.toSet());
+        final Set<String> tokenScopeSet = parseScopes(jsonWebToken.getClaim("scp"));
         verifyMethodAccess(resourceName, tokenScopeSet, methodScopeSet);
 
-        AccessToken accessToken = mapToAccessTokenData(subject, tokenScopeSet, tokenExtClaims);
+        final AccessToken accessToken = mapToAccessTokenData(subject, tokenScopeSet, tokenExtClaims);
 
-        LOG.fine(() -> "Data access granted to " + accessToken.getUserId());
+        LOG.fine(() -> "Data access granted to " + (accessToken == null ? null : accessToken.getUserId()));
         return accessToken;
+    }
+
+    static Set<String> methodScopes(ApiOperation operation) {
+        for (Extension extension : operation.extensions()) {
+            if ("x-security".equals(extension.name())) {
+                return Stream.of(extension.properties()).map(ExtensionProperty::name)
+                        .filter(Objects::nonNull).filter(Predicate.not(String::isBlank))
+                        .collect(Collectors.toUnmodifiableSet());
+            }
+        }
+        return Set.of();
     }
 
     public static class AccessToken {

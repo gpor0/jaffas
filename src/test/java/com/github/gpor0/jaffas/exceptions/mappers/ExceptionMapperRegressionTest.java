@@ -41,6 +41,15 @@ public class ExceptionMapperRegressionTest {
     }
 
     @Test
+    public void shouldReturnJsonBodyForWildcardAndJsonVariants() {
+        assertTrue(BaseExceptionMapper.acceptsJson(List.of(jakarta.ws.rs.core.MediaType.WILDCARD_TYPE)));
+        assertTrue(BaseExceptionMapper.acceptsJson(List.of()));
+        assertTrue(BaseExceptionMapper.acceptsJson(List.of(new jakarta.ws.rs.core.MediaType("application", "problem+json"))));
+        assertTrue(BaseExceptionMapper.acceptsJson(List.of(jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE)));
+        assertFalse(BaseExceptionMapper.acceptsJson(List.of(jakarta.ws.rs.core.MediaType.TEXT_HTML_TYPE)));
+    }
+
+    @Test
     public void dataAccessExceptionWithoutMessageMustNotThrowNpe() {
         // a null message used to NPE before reaching the generic handler; we only check it gets past the message check
         DataAccessExceptionMapper mapper = new DataAccessExceptionMapper();
